@@ -116,7 +116,7 @@ def all_gather(tensor: torch.Tensor) -> torch.Tensor:
 
     return gathered
 
-def ring_reduce_scaller(tensor: torch.Tensor) -> torch.Tensor:
+def ring_reduce_scatter(tensor: torch.Tensor) -> torch.Tensor:
 
     if dist.get_backend() != "gloo":
         raise ValueError("all_gather requires Gloo.")
