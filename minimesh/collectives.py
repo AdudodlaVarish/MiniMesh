@@ -148,4 +148,32 @@ def ring_reduce_scatter(tensor: torch.Tensor) -> torch.Tensor:
         chunks[recv_index].add_(incoming)
 
     return chunks[rank].clone()
+
+
+def ring_all_gather(tensor: torch.Tensor) -> torch.Tensor:
+
+    if dist.get_backend() != "gloo":
+        raise ValueError("ring_all_gather requires Gloo.")
+
+    rank = dist.get_rank()
+    world_size = dist.get_world_size()
+    _check_matching_inputs(tensor, rank, world_size)
+
+    gathered = tensor.new_empty((world_size, *tensor.shape))
+    if tensor.numel() == 0:
+        return gathered
+
+    gathered[rank].copy_(tensor)
+    left = (rank - 1) % world_size
+    right = (rank + 1) % world_size
     
+    for step in range(world_size - 1):
+        send_index = (rank - step) % world_size
+        recv_index = (rank - step - 1) % world_size
+
+        receive = dist.irecv(gathered[recv_index], src=left)
+        send = dist.isend(gathered[send_index], dst=right)
+        receive.wait()
+        send.wait()
+
+    return gathered
