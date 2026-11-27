@@ -3,16 +3,27 @@ import torch.distributed as dist
 
 SUM_DTYPES = (torch.int32, torch.int64, torch.float32, torch.float64)
 
-def _check_matching_inputs(tensor: torch.Tensor, rank: int, world_size: int) -> None:
+def _check_matching_inputs(
+    tensor: torch.Tensor, rank: int, world_size: int, *, source: int | None = None
+) -> None:
 
-    supported = (tensor.device.type == "cpu"
-                 and tensor.layout == torch.strided
-                 and not tensor.is_nested
-                 and tensor.is_contiguous()
-                 and tensor.dtype in SUM_DTYPES
-                 and not tensor.requires_grad)
+    supported = (
+        tensor.device.type == "cpu"
+        and tensor.layout == torch.strided
+        and not tensor.is_nested
+        and tensor.is_contiguous()
+        and tensor.dtype in SUM_DTYPES
+        and not tensor.requires_grad
+        and (source is None or 0 <= source < world_size)
+    )
 
-    signature = torch.tensor([SUM_DTYPES.index(tensor.dtype), *tensor.shape] if supported else [], dtype = torch.int64, device = "cpu")
+    signature_values = []
+    if supported:
+        signature_values = [SUM_DTYPES.index(tensor.dtype), *tensor.shape]
+        if source is not None:
+            signature_values.append(source)
+
+    signature = torch.tensor(signature_values, dtype=torch.int64, device="cpu")
     length = signature.new_empty(1)
     verdict = signature.new_empty(1)
 
@@ -37,7 +48,12 @@ def _check_matching_inputs(tensor: torch.Tensor, rank: int, world_size: int) -> 
         dist.recv(verdict, src=0)
 
     if not verdict.item():
-        raise ValueError
+        if source is not None:
+            raise ValueError(
+                "Broadcast requires matching supported tensors and the same "
+                f"source rank in [0, {world_size}) on every rank."
+            )
+        raise ValueError("All ranks must provide matching supported tensors.")
 
 @torch.inference_mode()
 def centralized_all_reduce_(tensor: torch.Tensor) -> None:
@@ -72,10 +88,9 @@ def broadcast(tensor: torch.Tensor, source: int) -> None:
 
     rank = dist.get_rank()
     world_size = dist.get_world_size()
-    _check_matching_inputs(tensor, rank, world_size)
+    source_rank = source if isinstance(source, int) else -1
+    _check_matching_inputs(tensor, rank, world_size, source=source_rank)
 
-    if not 0 <= source < world_size:
-        raise ValueError(f"source must be in [0, {world_size}), got {source}")
     if world_size == 1 or tensor.numel() == 0:
         return
 
