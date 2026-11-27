@@ -50,6 +50,10 @@ Use the same command with any of the module names below. The examples contain th
 | Ring all-gather | `examples.ring_all_gather` | New tensor stacked in rank order |
 | Ring all-reduce | `examples.ring_all_reduce` | Sum written to each input with its original shape |
 
+## CPU tests
+
+After installing the `dev` extra, run `python -m pytest -q` from the repository root. The suite launches local Gloo groups with one, two, and three workers and shows the worker logs on failure.
+
 ## Current scope
 
 The tensor APIs in `minimesh.collectives` accept contiguous CPU tensors with `requires_grad=False` and dtype `int32`, `int64`, `float32`, or `float64`. All ranks must call collectives in the same order with matching shapes and dtypes. Broadcast also requires an agreed source rank.
