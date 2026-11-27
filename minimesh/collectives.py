@@ -91,7 +91,7 @@ def broadcast(tensor: torch.Tensor, source: int) -> None:
 def all_gather(tensor: torch.Tensor) -> torch.Tensor:
 
     if dist.get_backend() != "gloo":
-            raise ValueError("broadcast requires Gloo.")
+        raise ValueError("all_gather requires Gloo.")
     
     rank = dist.get_rank()
     world_size = dist.get_world_size()
@@ -115,4 +115,37 @@ def all_gather(tensor: torch.Tensor) -> torch.Tensor:
             dist.send(gathered, dst=peer)
 
     return gathered
+
+def ring_reduce_scaller(tensor: torch.Tensor) -> torch.Tensor:
+
+    if dist.get_backend() != "gloo":
+        raise ValueError("all_gather requires Gloo.")
+
+    rank = dist.get_rank()
+    world_size = dist.get_world_size()
+    _check_matching_inputs(tensor, rank, world_size)
+
+    element_count = tensor.numel()
+    if world_size == 1 or element_count == 0:
+        return tensor.view(-1).clone()
+
+    chunk_size = (element_count + world_size - 1) // world_size
+    chunks = tensor.new_zeros((world_size, chunk_size))
+    chunks.view(-1)[:element_count].copy_(tensor.view(-1))
+    incoming = tensor.new_empty(chunk_size)
+
+    left = (rank - 1) % world_size
+    right = (rank + 1) % world_size
+
+    for step in range(world_size - 1):
+        send_index = (rank - step - 1) % world_size
+        recv_index = (rank - step - 2) % world_size
+
+        receive = dist.irecv(incoming, src=left)
+        send = dist.isend(chunks[send_index], dst=right)
+        receive.wait()
+        send.wait()
+        chunks[recv_index].add_(incoming)
+
+    return chunks[rank].clone()
     
