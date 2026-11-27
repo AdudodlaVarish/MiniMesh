@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "minimesh"
+version = "0.1.0.dev0"
+description = "Pytorch-based testbed for distributed tensor collectives"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["torch>=2.14.1"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.setuptools]
+packages = ["minimesh"]
