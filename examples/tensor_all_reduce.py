@@ -2,7 +2,7 @@ import torch
 import torch.distributed as dist
 
 from examples.first_collective import initialize
-from minimesh.collectives import centralized_all_reduce_
+from minimesh.collectives import centralized_all_reduce_, broadcast
 
 def check_against_native(tensor: torch.Tensor) -> None:
     reference = tensor.clone()
@@ -23,6 +23,14 @@ def main() -> None:
         check_against_native(floats)
 
         if dist.get_world_size() > 1:
+
+            value = torch.tensor([dist.get_rank() + 1])
+            reference = value.clone()
+
+            broadcast(value, source=1)
+            dist.broadcast(reference, src=1)
+            torch.testing.assert_close(value, reference)
+            
             shape = (1, 3) if rank == 1 else (3,)
             try:
                 centralized_all_reduce_(torch.zeros(shape))
