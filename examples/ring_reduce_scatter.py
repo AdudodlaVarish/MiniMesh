@@ -2,7 +2,7 @@ import torch
 import torch.distributed as dist
 
 from examples.first_collective import initialize
-from minimesh.collectives import ring_reduce_scaller
+from minimesh.collectives import ring_reduce_scatter
 
 
 def main() -> None:
@@ -18,7 +18,7 @@ def main() -> None:
             chunk_size = (count + world_size - 1) // world_size
             padding = reference.new_zeros(world_size * chunk_size - count)
             expected = torch.cat((reference, padding)).view(world_size, chunk_size)
-            shard = ring_reduce_scaller(local)
+            shard = ring_reduce_scatter(local)
             torch.testing.assert_close(shard, expected[rank], rtol=0, atol=0)
 
             print(f"rank {rank}, {count} elements: {shard.tolist()} (check passed)", flush=True)
