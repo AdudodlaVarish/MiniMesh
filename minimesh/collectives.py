@@ -119,7 +119,7 @@ def all_gather(tensor: torch.Tensor) -> torch.Tensor:
 def ring_reduce_scatter(tensor: torch.Tensor) -> torch.Tensor:
 
     if dist.get_backend() != "gloo":
-        raise ValueError("all_gather requires Gloo.")
+        raise ValueError("ring_reduce_scatter requires Gloo.")
 
     rank = dist.get_rank()
     world_size = dist.get_world_size()
@@ -181,3 +181,12 @@ def ring_all_gather(tensor: torch.Tensor) -> torch.Tensor:
         send_index = recv_index
 
     return gathered
+
+
+@torch.inference_mode()
+def ring_all_reduce_(tensor: torch.Tensor) -> None:
+    
+    shard = ring_reduce_scatter(tensor)
+    gathered = ring_all_gather(shard)
+    summed = gathered.view(-1)[:tensor.numel()].view_as(tensor)
+    tensor.copy_(summed)
