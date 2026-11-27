@@ -137,15 +137,17 @@ def ring_reduce_scatter(tensor: torch.Tensor) -> torch.Tensor:
     left = (rank - 1) % world_size
     right = (rank + 1) % world_size
 
-    for step in range(world_size - 1):
-        send_index = (rank - step - 1) % world_size
-        recv_index = (rank - step - 2) % world_size
+    send_index = left
+    for _ in range(world_size - 1):
+        recv_index = (send_index - 1) % world_size
 
         receive = dist.irecv(incoming, src=left)
         send = dist.isend(chunks[send_index], dst=right)
         receive.wait()
         send.wait()
+
         chunks[recv_index].add_(incoming)
+        send_index = recv_index
 
     return chunks[rank].clone()
 
@@ -166,14 +168,16 @@ def ring_all_gather(tensor: torch.Tensor) -> torch.Tensor:
     gathered[rank].copy_(tensor)
     left = (rank - 1) % world_size
     right = (rank + 1) % world_size
-    
-    for step in range(world_size - 1):
-        send_index = (rank - step) % world_size
-        recv_index = (rank - step - 1) % world_size
+
+    send_index = rank
+    for _ in range(world_size - 1):
+        recv_index = (send_index - 1) % world_size
 
         receive = dist.irecv(gathered[recv_index], src=left)
         send = dist.isend(gathered[send_index], dst=right)
         receive.wait()
         send.wait()
+
+        send_index = recv_index
 
     return gathered
