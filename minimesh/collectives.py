@@ -43,7 +43,7 @@ def _check_matching_inputs(tensor: torch.Tensor, rank: int, world_size: int) -> 
 def centralized_all_reduce_(tensor: torch.Tensor) -> None:
 
     if dist.get_backend() != "gloo":
-        raise ValueError("centralized_all_reduce_ requires Gloo.")
+        raise ValueError("centralized_all_reduce requires Gloo.")
 
     rank = dist.get_rank()
     world_size = dist.get_world_size()
@@ -63,4 +63,27 @@ def centralized_all_reduce_(tensor: torch.Tensor) -> None:
 
     for peer in range(1, world_size):
         dist.send(tensor, dst=peer)
+
+@torch.inference_mode()
+def broadcast(tensor: torch.Tensor, source: int) -> None:
+
+    if dist.get_backend() != "gloo":
+        raise ValueError("broadcast requires Gloo.")
+
+    rank = dist.get_rank()
+    world_size = dist.get_world_size()
+    _check_matching_inputs(tensor, rank, world_size)
+
+    if not 0 <= source < world_size:
+        raise ValueError(f"source must be in [0, {world_size}), got {source}")
+    if world_size == 1 or tensor.numel() == 0:
+        return
+
+    if rank != source:
+        dist.recv(tensor, src=source)
+        return
+
+    for peer in range(world_size):
+        if peer != source:
+            dist.send(tensor, dst=peer)
     
