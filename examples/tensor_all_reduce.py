@@ -1,0 +1,40 @@
+import torch
+import torch.distributed as dist
+
+from examples.first_collective import initialize
+from minimesh.collectives import centralized_all_reduce_
+
+def check_against_native(tensor: torch.Tensor) -> None:
+    reference = tensor.clone()
+    centralized_all_reduce_(tensor)
+    dist.all_reduce(reference, op=dist.ReduceOp.SUM)
+    torch.testing.assert_close(reference, tensor)
+
+def main() -> None:
+
+    initialize("gloo")
+    try:
+        rank = dist.get_rank()
+        integers = torch.arange(1, 4, dtype=torch.int64) + 3 * rank 
+        check_against_native(integers)
+
+        generator = torch.Generator().manual_seed(rank + 100)
+        floats = torch.randn((2, 3), generator=generator, dtype=torch.float32)
+        check_against_native(floats)
+
+        if dist.get_world_size() > 1:
+            shape = (1, 3) if rank == 1 else (3,)
+            try:
+                centralized_all_reduce_(torch.zeros(shape))
+            except ValueError:
+                pass
+            else:
+                raise AssertionError("Expected every rank to reject the mismatched shapes")
+
+        print(f"rank {rank}: {integers.tolist()} (checks passed)", flush=True)
+
+    finally:
+        dist.destroy_process_group()
+
+if __name__ == "__main__":
+    main()

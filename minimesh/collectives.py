@@ -8,7 +8,7 @@ def _check_matching_inputs(tensor: torch.Tensor, rank: int, world_size: int) -> 
     supported = (tensor.device.type == "cpu"
                  and tensor.layout == torch.strided
                  and not tensor.is_nested
-                 and tensor.is_contiguous
+                 and tensor.is_contiguous()
                  and tensor.dtype in SUM_DTYPES
                  and not tensor.requires_grad)
 
@@ -31,10 +31,10 @@ def _check_matching_inputs(tensor: torch.Tensor, rank: int, world_size: int) -> 
 
     else:
         length.fill_(signature.numel())
-        dist.send(length, dist = 0)
+        dist.send(length, dst=0)
         if supported:
             dist.send(signature, dst = 0)
-        dist.recv(verdict, src = 0)
+        dist.recv(verdict, src=0)
 
     if not verdict.item():
         raise ValueError
@@ -56,7 +56,7 @@ def centralized_all_reduce_(tensor: torch.Tensor) -> None:
         dist.recv(tensor, src=0)
         return
 
-    incoming = tensor.empty_like(tensor)
+    incoming = torch.empty_like(tensor)
     for peer in range(1, world_size):
         dist.recv(incoming, src=peer)
         tensor.add_(incoming)
