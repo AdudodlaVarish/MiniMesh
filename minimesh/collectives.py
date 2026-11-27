@@ -102,7 +102,6 @@ def broadcast(tensor: torch.Tensor, source: int) -> None:
         if peer != source:
             dist.send(tensor, dst=peer)
 
-@torch.inference_mode()
 def all_gather(tensor: torch.Tensor) -> torch.Tensor:
 
     if dist.get_backend() != "gloo":

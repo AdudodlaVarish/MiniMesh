@@ -16,8 +16,12 @@ def main() -> None:
 
         gathered = all_gather(local)
         torch.testing.assert_close(gathered, expected, rtol=0, atol=0)
+        gathered_values = gathered.tolist()
 
-        print(f"rank {rank}: {gathered.tolist()} (check passed)", flush=True)
+        gathered.add_(1)
+        torch.testing.assert_close(gathered, expected + 1, rtol=0, atol=0)
+
+        print(f"rank {rank}: {gathered_values} (checks passed)", flush=True)
     finally:
         dist.destroy_process_group()
 
