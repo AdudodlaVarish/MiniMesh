@@ -1,0 +1,66 @@
+import torch
+import torch.distributed as dist 
+
+SUM_DTYPES = (torch.int32, torch.int64, torch.float32, torch.float64)
+
+def _check_matching_inputs(tensor: torch.Tensor, rank: int, world_size: int) -> None:
+
+    supported = (tensor.device.type == "cpu"
+                 and tensor.layout == torch.strided
+                 and not tensor.is_nested
+                 and tensor.is_contiguous
+                 and tensor.dtype in SUM_DTYPES
+                 and not tensor.requires_grad)
+
+    signature = torch.tensor([SUM_DTYPES.index(tensor.dtype), *tensor.shape] if supported else [], dtype = torch.int64, device = "cpu")
+    length = signature.new_empty(1)
+    verdict = signature.new_empty(1)
+
+    if rank == 0:
+        compatible = supported
+        for peer in range(1, world_size):
+            dist.recv(length, src=peer)
+            peer_signature = signature.new_empty(length.item())
+            if peer_signature.numel():
+                dist.recv(peer_signature, src=peer)
+            compatible = compatible and torch.equal(signature, peer_signature)
+
+        verdict.fill_(compatible)
+        for peer in range(1, world_size):
+            dist.send(verdict, dst=peer)  
+
+    else:
+        length.fill_(signature.numel())
+        dist.send(length, dist = 0)
+        if supported:
+            dist.send(signature, dst = 0)
+        dist.recv(verdict, src = 0)
+
+    if not verdict.item():
+        raise ValueError
+
+@torch.inference_mode()
+def centralized_all_reduce_(tensor: torch.Tensor) -> None:
+
+    if dist.get_backend() != "gloo":
+        raise ValueError("centralized_all_reduce_ requires Gloo.")
+
+    rank = dist.get_rank()
+    world_size = dist.get_world_size()
+    _check_matching_inputs(tensor, rank, world_size)
+    if world_size == 1 or tensor.numel() == 0:
+        return
+
+    if rank != 0:
+        dist.send(tensor, dst=0)
+        dist.recv(tensor, src=0)
+        return
+
+    incoming = tensor.empty_like(tensor)
+    for peer in range(1, world_size):
+        dist.recv(incoming, src=peer)
+        tensor.add_(incoming)
+
+    for peer in range(1, world_size):
+        dist.send(tensor, dst=peer)
+    
