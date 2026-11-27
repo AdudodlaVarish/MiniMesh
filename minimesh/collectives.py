@@ -86,4 +86,33 @@ def broadcast(tensor: torch.Tensor, source: int) -> None:
     for peer in range(world_size):
         if peer != source:
             dist.send(tensor, dst=peer)
+
+@torch.inference_mode()
+def all_gather(tensor: torch.Tensor) -> torch.Tensor:
+
+    if dist.get_backend() != "gloo":
+            raise ValueError("broadcast requires Gloo.")
+    
+    rank = dist.get_rank()
+    world_size = dist.get_world_size()
+    _check_matching_inputs(tensor, rank, world_size)
+
+
+    gathered = torch.new_empty((world_size, *tensor.shape))
+    if tensor.numel() == 0:
+        return gathered
+    
+    if rank != 0:
+        dist.send(tensor, dst=0)
+        dist.recv(gathered, src=0)
+        return gathered
+
+    gathered[0].copy_(tensor)
+    for peer in range(1, world_size):
+        dist.recv(gathered[peer], src=peer)
+
+    for peer in range(1, world_size):
+            dist.send(gathered, src=peer)
+
+    return gathered
     
