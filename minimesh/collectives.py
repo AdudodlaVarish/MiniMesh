@@ -98,7 +98,7 @@ def all_gather(tensor: torch.Tensor) -> torch.Tensor:
     _check_matching_inputs(tensor, rank, world_size)
 
 
-    gathered = torch.new_empty((world_size, *tensor.shape))
+    gathered = tensor.new_empty((world_size, *tensor.shape))
     if tensor.numel() == 0:
         return gathered
     
@@ -112,7 +112,7 @@ def all_gather(tensor: torch.Tensor) -> torch.Tensor:
         dist.recv(gathered[peer], src=peer)
 
     for peer in range(1, world_size):
-            dist.send(gathered, src=peer)
+            dist.send(gathered, dst=peer)
 
     return gathered
     
