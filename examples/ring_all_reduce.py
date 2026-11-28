@@ -1,8 +1,8 @@
 import torch
 import torch.distributed as dist
 
-from examples.first_collective import initialize
 from minimesh.collectives import ring_all_reduce_
+from minimesh.runtime import initialize
 
 
 def check_against_native(

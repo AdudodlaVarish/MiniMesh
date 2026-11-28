@@ -1,8 +1,8 @@
 import torch
 import torch.distributed as dist
 
-from examples.first_collective import initialize
 from minimesh.collectives import broadcast
+from minimesh.runtime import initialize
 
 
 def check_rejected_source(value: torch.Tensor, source: int) -> None:

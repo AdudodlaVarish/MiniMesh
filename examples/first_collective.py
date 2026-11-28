@@ -1,27 +1,10 @@
-import argparse 
-import os
-from datetime import timedelta
+import argparse
 
-import torch 
-import torch.distributed as dist 
+import torch
+import torch.distributed as dist
 
-def initialize(backend: str) -> torch.device:
+from minimesh.runtime import initialize
 
-    device = torch.device("cpu")
-    
-    if backend == "nccl":
-        if not dist.is_nccl_available():
-            raise RuntimeError("The NCCL backend requires a PyTorch build with NCCL support.")
-        device = torch.device("cuda", int(os.environ["LOCAL_RANK"]))
-        torch.cuda.set_device(device)
-
-    dist.init_process_group(
-        backend = backend,
-        init_method="env://",
-        timeout=timedelta(seconds=30)
-    )
-
-    return device
 
 def sum_and_share(value: torch.Tensor, rank: int, world_size: int):
 
